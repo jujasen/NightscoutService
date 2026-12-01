@@ -103,6 +103,9 @@ public struct TherapySettingsAction: Codable, Equatable {
     public let overridePresets: [OverridePreset]?
     public let glucoseBasedPartialApplication: Bool?
     public let integralRetrospectiveCorrection: Bool?
+    /// The set the change is for, when Loop keeps one for kindergarten days and one for home days:
+    /// "kindergarten" or "home". Absent for the settings in use.
+    public let daySet: String?
 
     enum CodingKeys: String, CodingKey {
         case carbRatio = "carb-ratio"
@@ -122,6 +125,7 @@ public struct TherapySettingsAction: Codable, Equatable {
         case overridePresets = "override-presets"
         case glucoseBasedPartialApplication = "glucose-based-partial-application"
         case integralRetrospectiveCorrection = "integral-retrospective-correction"
+        case daySet = "day-set"
     }
 
     public init(
@@ -141,7 +145,8 @@ public struct TherapySettingsAction: Codable, Equatable {
         closedLoop: Bool? = nil,
         overridePresets: [OverridePreset]? = nil,
         glucoseBasedPartialApplication: Bool? = nil,
-        integralRetrospectiveCorrection: Bool? = nil
+        integralRetrospectiveCorrection: Bool? = nil,
+        daySet: String? = nil
     ) {
         self.carbRatio = carbRatio
         self.insulinSensitivity = insulinSensitivity
@@ -160,6 +165,7 @@ public struct TherapySettingsAction: Codable, Equatable {
         self.overridePresets = overridePresets
         self.glucoseBasedPartialApplication = glucoseBasedPartialApplication
         self.integralRetrospectiveCorrection = integralRetrospectiveCorrection
+        self.daySet = daySet
     }
 
     public func change() throws -> RemoteTherapySettingsChange {
@@ -195,7 +201,7 @@ public struct TherapySettingsAction: Codable, Equatable {
         }
         let glucoseUnit = glucoseUnit.flatMap(Self.glucoseUnit(from:))
 
-        return try RemoteTherapySettingsChange(
+        var change = try RemoteTherapySettingsChange(
             carbRatioItems: carbRatio?.map { RepeatingScheduleValue(startTime: $0.start, value: $0.value) },
             insulinSensitivityItems: insulinSensitivity?.map { RepeatingScheduleValue(startTime: $0.start, value: $0.value) },
             // A v2 sender may give only the shared glucose unit.
@@ -215,6 +221,16 @@ public struct TherapySettingsAction: Codable, Equatable {
             glucoseBasedPartialApplication: glucoseBasedPartialApplication,
             integralRetrospectiveCorrection: integralRetrospectiveCorrection
         )
+        if let daySet {
+            guard ["kindergarten", "home"].contains(daySet) else {
+                throw RemoteTherapySettingsError.unknownDaySet(daySet)
+            }
+            guard change.changesOnlySetSchedules else {
+                throw RemoteTherapySettingsError.notForDaySet
+            }
+            change.daySet = daySet
+        }
+        return change
     }
 
     /// `HKUnit(from: "mmol/L")` is not the molar-mass-aware unit Loop stores, so map by name.

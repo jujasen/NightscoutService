@@ -39,6 +39,38 @@ final class TherapySettingsRemoteNotificationTestCase: XCTestCase {
         XCTAssertEqual(change.insulinSensitivityUnit, .millimolesPerLiter)
     }
 
+    func testParse_DaySet_GoesWithTheChange() throws {
+        let notification: [String: Any] = [
+            "remote-address": "LoopFollow",
+            "otp": "123456",
+            "therapy-settings": [
+                "carb-ratio": [["start": 0, "value": 12], ["start": 39600, "value": 9]],
+                "day-set": "home"
+            ]
+        ]
+        let parsed = try (notification as! [String: AnyObject]).toRemoteNotification()
+        guard case .therapySettings(let action) = parsed.toRemoteAction() else {
+            return XCTFail("Expected a therapy settings action")
+        }
+        XCTAssertEqual(action.daySet, "home")
+        XCTAssertEqual(try action.change().daySet, "home")
+        XCTAssertNil(try TherapySettingsAction(carbRatio: [.init(start: 0, value: 15)], insulinSensitivity: nil, insulinSensitivityUnit: nil).change().daySet)
+    }
+
+    func testChange_UnknownDaySet_Throws() {
+        let action = TherapySettingsAction(carbRatio: [.init(start: 0, value: 15)], insulinSensitivity: nil, insulinSensitivityUnit: nil, daySet: "holiday")
+        XCTAssertThrowsError(try action.change()) { error in
+            XCTAssertEqual(error as? RemoteTherapySettingsError, .unknownDaySet("holiday"))
+        }
+    }
+
+    func testChange_DaySetWithOtherSettings_Throws() {
+        let action = TherapySettingsAction(carbRatio: [.init(start: 0, value: 15)], insulinSensitivity: nil, insulinSensitivityUnit: nil, maximumBolus: 2, daySet: "kindergarten")
+        XCTAssertThrowsError(try action.change()) { error in
+            XCTAssertEqual(error as? RemoteTherapySettingsError, .notForDaySet)
+        }
+    }
+
     func testParse_CarbRatioOnly_LeavesSensitivityAlone() throws {
         let action = TherapySettingsAction(carbRatio: [.init(start: 0, value: 15)], insulinSensitivity: nil, insulinSensitivityUnit: nil)
         let change = try action.change()
